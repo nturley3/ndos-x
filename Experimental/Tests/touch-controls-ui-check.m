@@ -6,6 +6,7 @@
 #import "DPTheme.h"
 #import "DPGamepadConfiguration.h"
 #import "DPGamepadButtonEditor.h"
+#import "DPThumbView.h"
 #import "NDOSXProfiles.h"
 #import "NDOSXHost.h"
 
@@ -14,6 +15,7 @@
 @end
 @interface DPEmulatorViewController (TouchTesting)
 - (void)createFloatingInput:(NSInteger)type;
+- (UIView *)findInputView:(NSInteger)type;
 - (BOOL)removeFloatingInput:(NSInteger)type;
 - (DPGamepad *)findGamepad;
 - (void)gamepad:(DPGamepad *)gamepad buttonIndex:(DPGamepadButtonIndex)index pressed:(BOOL)pressed;
@@ -69,6 +71,45 @@
     XCTAttachment *attachment=[XCTAttachment attachmentWithImage:image];
     attachment.name=name;attachment.lifetime=XCTAttachmentLifetimeKeepAlways;[self addAttachment:attachment];
 }
+- (void)checkMouseButtons:(DPEmulatorViewController *)emulator {
+    const NSInteger mouseType = 1002, numberPadType = 1005;
+    DPSettings *settings = DPSettings.shared;
+    NSNumber *transparency = [settings valueForPreferenceKey:@"transparency"];
+    NSNumber *together = [settings valueForPreferenceKey:@"mouse_numpad_multi_toggle"];
+    [settings setValue:@YES forPreferenceKey:@"mouse_numpad_multi_toggle"];
+    [settings setValue:@0.2 forPreferenceKey:@"transparency"];
+    [emulator createFloatingInput:mouseType];
+    UIView *mouse = [emulator findInputView:mouseType];
+    XCTAssertTrue(CGSizeEqualToSize(mouse.bounds.size, CGSizeMake(200, 40)));
+    [self attachScreenshot:@"Landscape mouse buttons" view:emulator.view];
+    XCTAssertTrue([[mouse hitTest:CGPointMake(20, 20) withEvent:nil] isKindOfClass:DPThumbView.class]);
+    // The visual gap must still respond on both sides of the boundary.
+    for (NSString *title in @[@"L", @"R"]) {
+        CGFloat x = [title isEqual:@"L"] ? 119 : 121;
+        UIButton *button = (UIButton *)[mouse hitTest:CGPointMake(x, 20) withEvent:nil];
+        XCTAssertTrue([button isKindOfClass:UIButton.class]);
+        if (![button isKindOfClass:UIButton.class]) continue;
+        XCTAssertEqualObjects(button.currentTitle, title);
+        XCTAssertTrue(CGSizeEqualToSize(button.bounds.size, CGSizeMake(80, 40)));
+        UIImage *normal = button.currentBackgroundImage;
+        XCTAssertNotNil(normal);
+        button.highlighted = YES;
+        XCTAssertNotNil(button.currentBackgroundImage);
+        XCTAssertNotEqualObjects(normal, button.currentBackgroundImage);
+        [self attachScreenshot:[title stringByAppendingString:@" pressed"] view:mouse];
+        button.highlighted = NO;
+        XCTAssertEqualObjects(button.currentBackgroundImage, normal);
+    }
+    [emulator createFloatingInput:numberPadType];
+    XCTAssertEqual([emulator findInputView:mouseType], mouse);
+    XCTAssertNotNil([emulator findInputView:numberPadType]);
+    [settings setValue:@0.5 forPreferenceKey:@"transparency"];
+    XCTAssertEqualWithAccuracy(mouse.alpha, 0.5, 0.001);
+    [emulator removeFloatingInput:numberPadType];
+    [emulator removeFloatingInput:mouseType];
+    [settings setValue:together forPreferenceKey:@"mouse_numpad_multi_toggle"];
+    [settings setValue:transparency forPreferenceKey:@"transparency"];
+}
 - (void)testTouchControlsInPortraitAndLandscape {
     AppDelegate *app=(AppDelegate *)UIApplication.sharedApplication.delegate;
     DPEmulatorViewController *emulator=[app valueForKey:@"emulatorController"];
@@ -77,6 +118,8 @@
     XCTAssertTrue([picker.topViewController isKindOfClass:NDOSXProfilePicker.class]);
     NSString *documents=[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject.path;
     NSString *profile=[documents stringByAppendingPathComponent:@"config/touch-ui.conf"];
+    // On first launch the picker creates the directory in viewDidAppear.
+    XCTAssertTrue([self waitUntil:^BOOL{return [NSFileManager.defaultManager fileExistsAtPath:profile.stringByDeletingLastPathComponent];}]);
     XCTAssertTrue([@"[sdl]\noutput=surface\nwaitonerror=false\nautolock=false\n[cpu]\ncore=normal\ncycles=fixed 20000\n[midi]\nmididevice=none\n[joystick]\njoysticktype=2axis\nautofire=false\n" writeToFile:profile atomically:YES encoding:NSUTF8StringEncoding error:nil]);
     [(NDOSXProfilePicker *)picker.topViewController refresh];
     [picker.topViewController setValue:@"touch-ui.conf" forKey:@"selectedFilename"];
@@ -218,6 +261,7 @@
     XCTAssertTrue(CGPointEqualToPoint(pad.stick.axisPosition,CGPointZero));
     XCTAssertTrue([self containsButton:@"Engine Menu" inView:emulator.view]);
     [self attachScreenshot:@"Landscape joystick" view:emulator.view];
+    [self checkMouseButtons:emulator];
     if (@available(iOS 16.0,*)) {
         [scene requestGeometryUpdateWithPreferences:[[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:UIInterfaceOrientationMaskPortrait] errorHandler:nil];
     }

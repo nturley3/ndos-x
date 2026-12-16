@@ -1255,6 +1255,21 @@ static CGRect FloatingControlFrame(CGPoint origin, CGSize preferredSize, CGRect 
 
 //MARK: - Mouse Controls
 
+#ifdef NDOS_X_HOST
+- (UIImage *)mouseButtonBackground:(NSString *)asset size:(CGSize)size
+{
+    NSURL *url = [_controlsTheme.baseURL URLByAppendingPathComponent:asset];
+    UIImage *image = [UIImage imageWithContentsOfFile:url.path];
+    if (!image) return nil;
+    // The shoulder artwork already has 1 pt of padding per side at 80 pt wide.
+    // Inset only the artwork to leave a 4 pt gap with no dead zone between clicks.
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [image drawInRect:CGRectInset(context.format.bounds, 1, 0)];
+    }];
+}
+#endif
+
 - (void)createMouseButtonsAt:(CGPoint)origin animated:(BOOL)animated
 {
     CGRect frame = FloatingControlFrame(origin, CGSizeMake(200, 40), _rootContainer.bounds);
@@ -1266,13 +1281,48 @@ static CGRect FloatingControlFrame(CGPoint origin, CGSize preferredSize, CGRect 
     
     // Add movable control
     DPThumbView *thumbView = [[DPThumbView alloc] initWithFrame:CGRectMake(0, 0, thumbWidth, height)];
-    thumbView.text = @"☰";
     [container addSubview:thumbView];
     
-    // Left Mouse Button
     UIButton *btnMouseLeft = [[UIButton alloc] initWithFrame:CGRectMake(thumbWidth, 0, buttonWidth, height)];
+    UIButton *btnMouseRight = [[UIButton alloc] initWithFrame:CGRectMake(thumbWidth + buttonWidth, 0, buttonWidth, height)];
+#ifdef NDOS_X_HOST
+    CGSize size = btnMouseLeft.bounds.size;
+    UIImage *normal = [self mouseButtonBackground:@"assets/gamepad-top-button.png" size:size];
+    UIImage *pressed = [self mouseButtonBackground:@"assets/gamepad-top-button-pressed.png" size:size];
+
+    // Keep the same corner curves and spacing on the narrower drag handle.
+    UIImageView *handle = [[UIImageView alloc] initWithImage:
+        [normal resizableImageWithCapInsets:UIEdgeInsetsMake(0, 14, 0, 14) resizingMode:UIImageResizingModeStretch]];
+    handle.frame = thumbView.bounds;
+    [thumbView addSubview:handle];
+    UIImageView *grip = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"line.3.horizontal"]];
+    grip.tintColor = _controlsTheme.gamepadTextColor;
+    grip.contentMode = UIViewContentModeCenter;
+    grip.frame = thumbView.bounds;
+    [thumbView addSubview:grip];
+    thumbView.accessibilityLabel = @"Mouse button handle";
+
+    [btnMouseLeft setTitle:@"L" forState:UIControlStateNormal];
+    [btnMouseRight setTitle:@"R" forState:UIControlStateNormal];
+    btnMouseLeft.accessibilityLabel = @"Left mouse button";
+    btnMouseRight.accessibilityLabel = @"Right mouse button";
+    for (UIButton *button in @[btnMouseLeft, btnMouseRight]) {
+        button.titleLabel.font = [UIFont systemFontOfSize:14];
+        button.titleLabel.layer.shadowOpacity = 0.8;
+        button.titleLabel.layer.shadowRadius = 1;
+        button.titleLabel.layer.shadowOffset = CGSizeZero;
+        [button setTitleColor:_controlsTheme.gamepadTextColor forState:UIControlStateNormal];
+        [button setBackgroundImage:normal forState:UIControlStateNormal];
+        [button setBackgroundImage:pressed forState:UIControlStateHighlighted];
+    }
+#else
+    thumbView.text = @"☰";
     [btnMouseLeft setImage:[_currentScene getImage:@"assets/mouse-button-left.png"] forState:UIControlStateNormal];
     [btnMouseLeft setImage:[_currentScene getImage:@"assets/mouse-button-left-pressed.png"] forState:UIControlStateHighlighted];
+    [btnMouseRight setImage:[_currentScene getImage:@"assets/mouse-button-right.png"] forState:UIControlStateNormal];
+    [btnMouseRight setImage:[_currentScene getImage:@"assets/mouse-button-right-pressed.png"] forState:UIControlStateHighlighted];
+#endif
+
     [btnMouseLeft addTarget:self
                     action:@selector(onMouseLeftDown)
           forControlEvents:UIControlEventTouchDown];
@@ -1281,11 +1331,6 @@ static CGRect FloatingControlFrame(CGPoint origin, CGSize preferredSize, CGRect 
           forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     [container addSubview:btnMouseLeft];
     
-    // Right Mouse Button
-    UIButton *btnMouseRight = [[UIButton alloc] initWithFrame:CGRectMake(thumbWidth + buttonWidth, 0, buttonWidth, height)];
-    [btnMouseRight setImage:[_currentScene getImage:@"assets/mouse-button-right.png"] forState:UIControlStateNormal];
-    [btnMouseRight setImage:[_currentScene getImage:@"assets/mouse-button-right-pressed.png"]
-        forState:UIControlStateHighlighted];
     [btnMouseRight addTarget:self
                      action:@selector(onMouseRightDown)
            forControlEvents:UIControlEventTouchDown];
