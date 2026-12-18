@@ -28,6 +28,8 @@
 @property (nonatomic, assign) float autoHideInterval;
 @property (nonatomic, copy) void (^visibilityChanged)(BOOL collapsed);
 
++ (UIButton *)toolbarButton;
++ (UIImage *)toolbarSymbolNamed:(NSString *)name;
 - (void)applyAutoHideDelay:(NSTimeInterval)delay;
 - (void)setCollapsed:(BOOL)collapsed animated:(BOOL)animated;
 - (void)hideContent;

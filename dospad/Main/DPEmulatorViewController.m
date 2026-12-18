@@ -319,18 +319,10 @@ static CGRect FloatingControlFrame(CGPoint origin, CGSize preferredSize, CGRect 
     NSString *key = [NSString stringWithFormat:@"%@/%@", symbol, NSStringFromSelector(action)];
     UIButton *button = _toolbarButtons[key];
     if (button) return button;
-    button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button = [FloatPanel toolbarButton];
     _toolbarButtons[key] = button;
-    button.frame = CGRectMake(0, 0, 44, 44);
-    [button setImage:[UIImage systemImageNamed:symbol withConfiguration:
-        [UIImageSymbolConfiguration configurationWithPointSize:23 weight:UIImageSymbolWeightRegular]]
-           forState:UIControlStateNormal];
-    button.tintColor = UIColor.lightGrayColor;
+    [button setImage:[FloatPanel toolbarSymbolNamed:symbol] forState:UIControlStateNormal];
     button.accessibilityLabel = label;
-    button.layer.shadowColor = UIColor.blackColor.CGColor;
-    button.layer.shadowOpacity = 0.65;
-    button.layer.shadowRadius = 1.5;
-    button.layer.shadowOffset = CGSizeMake(0, 1);
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return button;
 }
@@ -804,8 +796,10 @@ static CGRect FloatingControlFrame(CGPoint origin, CGSize preferredSize, CGRect 
 {
     CGFloat maximumWidth = [self usesRoomyLandscapeLayoutForSize:bounds.size] ? 700 : 480;
     CGFloat width = MIN(maximumWidth, bounds.size.width);
+    CGFloat scale = MAX(1, self.traitCollection.displayScale);
+    CGFloat x = round((bounds.size.width - width) / 2 * scale) / scale;
     CGFloat y = [DPSettings shared].landbarToggleBottomScreen ? MAX(0, bounds.size.height - 44) : 0;
-    return CGRectMake((bounds.size.width - width) / 2, y, width, 44);
+    return CGRectMake(x, y, width, 44);
 }
 
 - (void)didSettingsChanged:(NSNotification *)note

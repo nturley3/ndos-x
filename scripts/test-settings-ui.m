@@ -216,7 +216,9 @@ extern void dospad_resume(void);
 - (void)testToolbarChevronDirections
 {
     FloatPanel *panel = [[FloatPanel alloc] initWithFrame:CGRectMake(0, 0, 700, 44)];
-    UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration configurationWithPointSize:23 weight:UIImageSymbolWeightRegular];
+    UIButton *arrow = panel.collapseButton;
+    UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular];
+    XCTAssertEqual(arrow.layer.shadowRadius, 1);
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(44, 44)];
     NSData *(^pixels)(UIImage *) = ^NSData *(UIImage *image) {
         UIImage *rendered = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
@@ -226,10 +228,10 @@ extern void dospad_resume(void);
     };
     [panel setCollapsed:NO animated:NO];
     UIImage *collapse = [UIImage systemImageNamed:@"chevron.right.circle" withConfiguration:configuration];
-    XCTAssertEqualObjects(pixels([panel.collapseButton imageForState:UIControlStateNormal]), pixels(collapse));
+    XCTAssertEqualObjects(pixels(arrow.currentImage), pixels(collapse));
     [panel setCollapsed:YES animated:NO];
     UIImage *expand = [UIImage systemImageNamed:@"chevron.left.circle" withConfiguration:configuration];
-    XCTAssertEqualObjects(pixels([panel.collapseButton imageForState:UIControlStateNormal]), pixels(expand));
+    XCTAssertEqualObjects(pixels(arrow.currentImage), pixels(expand));
 }
 
 - (void)testToolbarHitTargetsAndNarrowLayout
@@ -340,22 +342,34 @@ extern void dospad_resume(void);
     DPSettings *preferences = DPSettings.shared;
     id oldBottom = [preferences valueForPreferenceKey:@"landbar_toggle_bottom_screen"];
     DPEmulatorViewController *controller = [[DPEmulatorViewController alloc] init];
+    UIImage *keyboard = [UIImage systemImageNamed:@"keyboard" withConfiguration:
+        [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular]];
     @try {
-        for (NSNumber *width in @[@700, @480, @320]) {
+        for (NSNumber *width in @[@701, @481, @320]) {
+            CGFloat height = width.doubleValue >= 700 ? 500 : 160;
             for (NSNumber *bottom in @[@NO, @YES]) {
                 [preferences setValue:bottom forPreferenceKey:@"landbar_toggle_bottom_screen"];
-                DPThemeScene *scene = [[DPThemeScene alloc] initWithAttributes:@{@"width":width, @"height":@160, @"nodes":@[@{@"type":@"landbar"}]} theme:nil];
-                UIView *view = [controller createSceneView:scene frame:CGRectMake(0, 0, width.doubleValue, 160)];
+                DPThemeScene *scene = [[DPThemeScene alloc] initWithAttributes:@{@"width":width, @"height":@(height), @"nodes":@[@{@"type":@"landbar"}]} theme:nil];
+                UIView *view = [controller createSceneView:scene frame:CGRectMake(0, 0, width.doubleValue, height)];
                 FloatPanel *panel = [controller valueForKey:@"fullscreenPanel"];
                 [panel applyAutoHideDelay:0];
                 XCTAssertTrue(CGRectContainsRect(view.bounds, panel.frame));
+                [view layoutIfNeeded];
+                CGFloat scale = UIGraphicsImageRendererFormat.defaultFormat.scale;
+                UIButton *keyboardButton = [panel.contentView viewWithTag:1001]; // TAG_INPUT_KEYBOARD
+                XCTAssertTrue(CGSizeEqualToSize(keyboardButton.currentImage.size, keyboard.size));
+                for (UIView *item in [panel.contentView.subviews arrayByAddingObject:panel.collapseButton]) {
+                    if (![item isKindOfClass:UIButton.class]) continue;
+                    UIButton *button = (UIButton *)item;
+                    CGFloat pixelX = [button convertPoint:CGPointZero toView:view].x * scale;
+                    XCTAssertEqualWithAccuracy(pixelX, round(pixelX), 0.001);
+                    XCTAssertNotNil(button.currentImage);
+                    XCTAssertEqual(button.layer.shadowRadius, 1);
+                }
                 for (UIColor *background in @[UIColor.blackColor, UIColor.whiteColor]) {
                     view.backgroundColor = background;
                     [panel setCollapsed:NO animated:NO];
                     [view layoutIfNeeded];
-                    for (UIView *item in panel.contentView.subviews) {
-                        if ([item isKindOfClass:UIButton.class]) XCTAssertNotNil([(UIButton *)item imageForState:UIControlStateNormal]);
-                    }
                     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:view.bounds.size];
                     UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
                         [view.layer renderInContext:context.CGContext];

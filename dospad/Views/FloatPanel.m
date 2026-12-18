@@ -40,6 +40,24 @@
 @end
 
 @implementation FloatPanel
++ (UIButton *)toolbarButton
+{
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.frame = CGRectMake(0, 0, 44, 44);
+    button.tintColor = UIColor.lightGrayColor;
+    button.layer.shadowColor = UIColor.blackColor.CGColor;
+    button.layer.shadowOpacity = 0.65;
+    button.layer.shadowRadius = 1;
+    button.layer.shadowOffset = CGSizeMake(0, 1);
+    return button;
+}
+
++ (UIImage *)toolbarSymbolNamed:(NSString *)name
+{
+    return [UIImage systemImageNamed:name withConfiguration:
+        [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular]];
+}
+
 - (instancetype)initWithFrame:(CGRect)frame
 {
     if ((self = [super initWithFrame:frame])) {
@@ -53,12 +71,7 @@
         _controls.delegate = self;
         _pressedControls = [NSMutableSet set];
         [self addSubview:_controls];
-        _collapseButton = [UIButton buttonWithType:UIButtonTypeSystem];
-        _collapseButton.tintColor = UIColor.lightGrayColor;
-        _collapseButton.layer.shadowColor = UIColor.blackColor.CGColor;
-        _collapseButton.layer.shadowOpacity = 0.65;
-        _collapseButton.layer.shadowRadius = 1.5;
-        _collapseButton.layer.shadowOffset = CGSizeMake(0, 1);
+        _collapseButton = [FloatPanel toolbarButton];
         [_collapseButton addTarget:self action:@selector(toggleCollapsed) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_collapseButton];
         [self observeControl:_collapseButton];
@@ -85,9 +98,7 @@
 - (void)updateArrow
 {
     NSString *symbol = self.collapsed ? @"chevron.left.circle" : @"chevron.right.circle";
-    [self.collapseButton setImage:[UIImage systemImageNamed:symbol withConfiguration:
-        [UIImageSymbolConfiguration configurationWithPointSize:23 weight:UIImageSymbolWeightRegular]]
-                        forState:UIControlStateNormal];
+    [self.collapseButton setImage:[FloatPanel toolbarSymbolNamed:symbol] forState:UIControlStateNormal];
     self.collapseButton.accessibilityLabel = self.collapsed ? @"Expand toolbar" : @"Collapse toolbar";
 }
 
@@ -102,10 +113,12 @@
     CGFloat minimum = 0;
     for (UIView *item in self.items) minimum += MAX(44, item.bounds.size.width);
     CGFloat gap = self.items.count ? MAX(0, (available - minimum) / self.items.count) : 0;
+    CGFloat scale = MAX(1, self.traitCollection.displayScale);
     CGFloat x = 0;
     for (UIView *item in self.items) {
         CGFloat width = MAX(44, item.bounds.size.width);
-        item.frame = CGRectMake(x, 0, width, 44);
+        // Snap each origin independently so fractional gaps don't accumulate rounding error.
+        item.frame = CGRectMake(round(x * scale) / scale, 0, width, 44);
         x += width + gap;
     }
     self.controls.contentSize = CGSizeMake(MAX(available, x), 44);
